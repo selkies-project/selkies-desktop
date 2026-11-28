@@ -295,6 +295,7 @@ impl Desktop {
         ui::set_style(config.window);
         if session {
             crate::wmtheme::apply(&config);
+            crate::apptheme::apply(&config);
         }
         let fonts = Fonts::new();
         let icons = Icons::new(config.icon_theme.as_deref());
@@ -616,6 +617,7 @@ impl Desktop {
         self.config = Config::load();
         self.sync_panel(was_top, was_height, was_autohide);
         crate::wmtheme::apply(&self.config);
+        crate::apptheme::apply(&self.config);
         self.icons = Icons::new(self.config.icon_theme.as_deref());
         self.apps = Apps::load(&self.config);
         self.wallpapers.clear();
@@ -640,6 +642,7 @@ impl Desktop {
         self.config = Config::load();
         self.sync_panel(was_top, was_height, was_autohide);
         crate::wmtheme::apply(&self.config);
+        crate::apptheme::apply(&self.config);
         self.wallpapers.retain(|_, image| image.is_some());
         self.repaint_wallpapers();
         self.panel_dirty = true;

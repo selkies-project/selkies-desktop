@@ -1,6 +1,7 @@
 //! The panel, start menu, taskbar and desktop layer of Selkies containers,
 //! over the labwc Wayland compositor or the openbox X11 window manager.
 
+mod apptheme;
 mod audio;
 mod backend;
 mod clock;

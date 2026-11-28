@@ -62,6 +62,19 @@ people reach for in a multi-application container:
   the default, so browsers, Steam and other applications that negotiate
   their own frames keep them instead of getting a second one; the image's
   per-application rules and its `NO_DECOR` rule are left as they are.
+* **Applications** take the scheme as well: colors with light text on darker
+  menus count as dark, any others as light.  GTK 3's
+  `gtk-application-prefer-dark-theme` is written to
+  `~/.config/gtk-3.0/settings.ini`, which GTK 3 programs read as they start,
+  and Chromium and Firefox with them when no portal answers.  The GSettings
+  key `org.gnome.desktop.interface color-scheme` is set to `prefer-dark` or
+  `prefer-light` with `gsettings`; the GTK and GNOME backends of
+  xdg-desktop-portal serve it as the portal's `color-scheme`, so where the
+  image runs one, libadwaita, Chromium, Firefox and Qt 6 programs under the
+  gnome platform theme change at once.  Without a portal libadwaita stays
+  light.  A `gtk-theme` of Adwaita becomes Adwaita-dark and back where that
+  theme is installed, which GTK 3 programs under Wayland follow at once,
+  except that one started under a dark scheme stays dark until it restarts.
 * **Files**, a small file manager in the start menu, opened by `xdg-open` for
   folders and by the wallpaper picker: a sidebar with the home, Desktop,
   Documents, Downloads, Pictures, Music and Videos folders that exist, icon
@@ -186,7 +199,8 @@ An image installs the desktop by placing the binary at
 and X11 over its own transports, so one build serves every distribution.  At
 runtime it reads what a desktop image already has: the system fonts, an icon
 theme with hicolor, the shared-mime-info database for the file manager, the
-desktop files under `XDG_DATA_DIRS`, `pactl` for the volume control and a
+desktop files under `XDG_DATA_DIRS`, `pactl` for the volume control,
+`gsettings` for the color scheme of GTK and portal applications and a
 terminal for `Terminal=true` entries.
 
 ## Building
