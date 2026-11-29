@@ -209,7 +209,8 @@ fn run(job: Job, tx: &Sender<Message>, wake: Option<&OwnedFd>) {
 /// Decodes an image file scaled to a thumbnail.
 fn decode_thumbnail(key: &ThumbKey) -> Option<Pixmap> {
     let metadata = std::fs::metadata(&key.path).ok()?;
-    if metadata.len() > THUMBNAIL_MAX_BYTES {
+    // Reading a named pipe or a device may never end.
+    if !metadata.is_file() || metadata.len() > THUMBNAIL_MAX_BYTES {
         return None;
     }
     let bytes = std::fs::read(&key.path).ok()?;
@@ -319,6 +320,13 @@ fn copy_tree(
         }
         let _ = std::fs::set_permissions(target, metadata.permissions());
         return Ok(());
+    }
+    if !metadata.is_file() {
+        // Opening a named pipe waits for a writer that may never come.
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
     }
     std::fs::copy(source, target)?;
     *done += 1;
@@ -437,5 +445,47 @@ mod tests {
         let errors = transfer(3, &[dir.join("dest")], &dir.join("dest/src"), false, &noop);
         assert_eq!(errors.len(), 1);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Runs `work` against a fresh named pipe in a directory of its own, and fails if it waits on it.
+    fn with_pipe<T: Send + 'static>(
+        name: &str,
+        work: impl FnOnce(PathBuf, PathBuf) -> T + Send + 'static,
+    ) -> T {
+        use std::os::unix::ffi::OsStrExt;
+
+        let dir = std::env::temp_dir().join(format!("selkies-pipe-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("dest")).unwrap();
+        let pipe = dir.join("pipe.png");
+        let path = std::ffi::CString::new(pipe.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        let (tx, rx) = channel();
+        let dest = dir.join("dest");
+        std::thread::spawn(move || tx.send(work(pipe, dest)));
+        let result = rx.recv_timeout(std::time::Duration::from_secs(2));
+        let _ = std::fs::remove_dir_all(dir);
+        result.expect("it waits on the pipe")
+    }
+
+    #[test]
+    fn a_named_pipe_has_no_thumbnail() {
+        let thumbnail = with_pipe("thumbnail", |path, _| {
+            decode_thumbnail(&ThumbKey {
+                path,
+                modified: 0,
+                size: 32,
+            })
+            .is_some()
+        });
+        assert!(!thumbnail);
+    }
+
+    #[test]
+    fn a_named_pipe_is_reported_and_not_copied() {
+        let (errors, copied) = with_pipe("copy", |pipe, dest| {
+            let errors = transfer(1, &[pipe], &dest, false, &|_: Message| {});
+            (errors.len(), dest.join("pipe.png").exists())
+        });
+        assert_eq!((errors, copied), (1, false));
     }
 }
