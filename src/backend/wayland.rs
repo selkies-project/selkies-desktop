@@ -1512,7 +1512,8 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for State {
                         .unwrap_or_default();
                     let mut file = std::fs::File::from(fd);
                     use std::io::Write as _;
-                    let _ = file.write_all(text.as_bytes());
+                    // The receiver may leave its pipe unread, which must not hold the desktop.
+                    std::thread::spawn(move || file.write_all(text.as_bytes()));
                 }
             }
             wl_data_source::Event::Cancelled | wl_data_source::Event::DndFinished => {
