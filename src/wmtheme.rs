@@ -504,7 +504,8 @@ fn theme_name(rc: &str) -> String {
     element(rc, "theme", 0)
         .and_then(|(start, _, _)| element(rc, "name", start))
         .map(|(_, _, name)| name.trim().to_string())
-        .filter(|name| !name.is_empty() && !name.contains(['/', '\\']))
+        // A directory's own name, never one that steps out of the themes' directory.
+        .filter(|name| !matches!(name.as_str(), "" | "." | "..") && !name.contains(['/', '\\']))
         .unwrap_or_else(|| DEFAULT_THEME.to_string())
 }
 
@@ -783,6 +784,16 @@ pub fn apply(config: &Config) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_theme_name_that_is_not_a_directory_name_reads_as_the_default() {
+        for name in ["..", ".", "a/b", "", "  "] {
+            let rc = format!("<openbox_config><theme><name>{name}</name></theme></openbox_config>");
+            assert_eq!(theme_name(&rc), DEFAULT_THEME, "{name:?}");
+        }
+        let rc = "<openbox_config><theme><name>Mine</name></theme></openbox_config>";
+        assert_eq!(theme_name(rc), "Mine");
+    }
 
     #[test]
     fn moves_buttons_between_sides() {
