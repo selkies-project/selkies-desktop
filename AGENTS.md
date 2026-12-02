@@ -35,6 +35,10 @@ breaks that and needs a maintainer's agreement.
   canvas; `src/xkb.rs` turns keycodes into keys; `src/audio.rs`, `src/ipc.rs`, `src/watch.rs`,
   `src/tray.rs` (the XEmbed system tray host on the session's X display, XWayland under labwc) and
   `src/clock.rs` are the side channels the main loop polls.
+- `src/lib.rs` builds `geom`, `render`, `xpm`, `xkb` and `i18n`, which depend on nothing else in the
+  program, as the `selkies_desktop` library; `src/main.rs` re-exports them at its root, so
+  `crate::render` and the like still resolve, and declares every other module itself.  A module
+  moves into the library only once it needs nothing outside it.
 
 ## Testing
 

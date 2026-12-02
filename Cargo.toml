@@ -10,6 +10,10 @@ categories = ["gui"]
 description = "The panel, start menu, taskbar and desktop layer of Selkies containers, over labwc or openbox."
 license = "MPL-2.0"
 
+[lib]
+name = "selkies_desktop"
+path = "src/lib.rs"
+
 [[bin]]
 name = "selkies-desktop"
 path = "src/main.rs"

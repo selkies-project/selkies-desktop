@@ -46,7 +46,7 @@ fn parse(text: &'static str) -> HashMap<&'static str, &'static str> {
 ///
 /// # Arguments
 /// * `tag` - A locale such as `de_DE.UTF-8`, `zh_TW`, `pt-BR` or `fil`.
-pub fn normalize(tag: &str) -> Option<&'static str> {
+fn normalize(tag: &str) -> Option<&'static str> {
     let lower = tag.trim().to_ascii_lowercase().replace('-', "_");
     let base = lower.split(['.', '@']).next().unwrap_or("");
     if base.is_empty() || base == "c" || base == "posix" {
@@ -67,7 +67,7 @@ pub fn normalize(tag: &str) -> Option<&'static str> {
 
 /// The language the environment asks for, from `LC_ALL`, `LC_MESSAGES`
 /// and `LANG` in that order.
-pub fn detect() -> Option<&'static str> {
+fn detect() -> Option<&'static str> {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .filter_map(|var| std::env::var(var).ok())

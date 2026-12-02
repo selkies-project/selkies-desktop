@@ -10,21 +10,17 @@ mod desktop;
 mod entries;
 mod event;
 mod files;
-mod geom;
-mod i18n;
 mod icons;
 mod ipc;
-mod render;
 mod tray;
 mod ui;
 mod watch;
 mod wmtheme;
-mod xkb;
-mod xpm;
 
 use std::time::Instant;
 
 use event::{Event, Request, SurfaceId};
+use selkies_desktop::{geom, i18n, render, xkb, xpm};
 
 /// The message shown for `--help`.
 const USAGE: &str = "\

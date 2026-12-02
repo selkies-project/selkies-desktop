@@ -210,6 +210,13 @@ impl Fonts {
     }
 }
 
+impl Default for Fonts {
+    /// The system fonts, as `Fonts::new` loads them.
+    fn default() -> Fonts {
+        Fonts::new()
+    }
+}
+
 /// Horizontal placement of text within a box.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Align {
@@ -863,7 +870,7 @@ pub fn load_raster(path: &std::path::Path, size: u32) -> Option<Pixmap> {
 /// # Arguments
 /// * `bytes` - The encoded image.
 /// * `size` - Target length of the longer side, or 0 for no scaling.
-pub fn decode_raster(bytes: &[u8], size: u32) -> Option<Pixmap> {
+fn decode_raster(bytes: &[u8], size: u32) -> Option<Pixmap> {
     let decoded = image::load_from_memory(bytes).ok()?.into_rgba8();
     let (w, h) = decoded.dimensions();
     if w == 0 || h == 0 {

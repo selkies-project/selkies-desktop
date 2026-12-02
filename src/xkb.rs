@@ -229,7 +229,7 @@ fn names() -> &'static HashMap<&'static str, u32> {
 ///
 /// # Arguments
 /// * `name` - The name, `NoSymbol`, or the `Uxxxx` unicode form.
-pub fn keysym_from_name(name: &str) -> Option<u32> {
+fn keysym_from_name(name: &str) -> Option<u32> {
     if name.is_empty() || name == "NoSymbol" || name == "VoidSymbol" {
         return None;
     }
