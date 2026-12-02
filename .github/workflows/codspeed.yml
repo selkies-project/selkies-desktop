@@ -1,0 +1,69 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+name: CodSpeed
+
+# CPU benchmarks of what the desktop pays per frame and per keystroke
+# (benches/hot_paths.rs): the canvas primitives the bar and the start menu are
+# drawn from, a line of text shaped and rasterized, an XPM tray icon decoded,
+# the search box's keycodes translated and the menu's labels translated.
+# Measured with CodSpeed's simulation instrument, which counts instructions
+# rather than time, so a pull request's report against main does not move
+# with the runner's load.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Lets CodSpeed run the benchmarks of a branch on request
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A pull request's newer push replaces its run; every commit on main keeps
+  # its own, the baseline the reports compare against.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    name: Run benchmarks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # CodSpeed authenticates the upload through OIDC
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The text benchmarks shape from DejaVu Sans alone, whatever else the
+      # runner image has installed
+      - name: Install the benchmarks' font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      # The same version as the codspeed-criterion-compat the benchmarks build
+      # against (Cargo.toml): the two are released together.
+      - name: Install cargo-codspeed
+        run: cargo install --locked cargo-codspeed --version 6.0.0
+
+      # The benchmark target by name: `--benches` alone also builds the
+      # library's and the executable's tests as benchmarks, which nothing
+      # runs.  The codspeed profile is release with thin LTO (Cargo.toml).
+      - name: Build the benchmarks
+        run: cargo codspeed build --locked --measurement-mode simulation --profile codspeed --bench hot_paths
+
+      - name: Run the benchmarks
+        uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
+        with:
+          mode: simulation
+          run: cargo codspeed run

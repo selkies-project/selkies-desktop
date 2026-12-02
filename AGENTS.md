@@ -43,7 +43,10 @@ breaks that and needs a maintainer's agreement.
 ## Testing
 
 `cargo test`, `cargo clippy --all-targets -- -D warnings` and `pre-commit run --all-files` are the
-floor.  A feature lands with unit tests for the logic that can be tested without a display:
+floor.  The CodSpeed workflow times `benches/hot_paths.rs`, the per-frame drawing and text and the
+per-keystroke keymap and translation lookups of the library, on every push to `main` and every pull
+request; a new hot path in the library gets a bench there, checked to succeed once before it is
+timed, and `cargo bench --bench hot_paths -- --test` runs each once.  A feature lands with unit tests for the logic that can be tested without a display:
 parsing and clamping of its settings, the text or bitmaps it generates, layout and geometry
 arithmetic, and any edit that is applied repeatedly, which must settle after one pass so the
 desktop does not rewrite files or signal the window manager on every config write.  Presets are

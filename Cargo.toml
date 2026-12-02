@@ -18,6 +18,10 @@ path = "src/lib.rs"
 name = "selkies-desktop"
 path = "src/main.rs"
 
+[[bench]]
+name = "hot_paths"
+harness = false
+
 [dependencies]
 # Both display servers are spoken natively, so the binary links no system library:
 # the Wayland backend uses wayland-client's pure Rust transport and the X11 one
@@ -44,3 +48,16 @@ lto = true
 codegen-units = 1
 debug = 1
 strip = "debuginfo"
+
+# What CI builds the benchmarks with (.github/workflows/codspeed.yml): release, with thin LTO in place
+# of fat so the build takes a fraction of the time, and the line tables kept for CodSpeed's profiles.
+[profile.codspeed]
+inherits = "release"
+lto = "thin"
+strip = "none"
+
+[dev-dependencies]
+# Criterion's API, timed by CodSpeed's instrument under `cargo codspeed` (.github/workflows/codspeed.yml,
+# which installs the cargo-codspeed of the same version) and by Criterion under `cargo bench`.  Only the
+# benchmarks link it; the binary's dependencies are unchanged.
+criterion = { package = "codspeed-criterion-compat", version = "6.0.0" }

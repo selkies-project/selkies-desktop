@@ -214,7 +214,10 @@ cargo build --release --target aarch64-unknown-linux-musl
 `.cargo/config.toml` makes the musl targets self-contained through rustup's
 CRT objects and rust-lld; no cross toolchain is needed.  `cargo test`,
 `cargo clippy --all-targets -- -D warnings` and `pre-commit run --all-files`
-are what the checks run.
+are what the checks run.  `cargo bench --bench hot_paths` times what the desktop
+pays per frame and per keystroke (drawing, text, XPM icons, keymaps and
+translations, with DejaVu Sans from `fonts-dejavu-core` installed); the CodSpeed
+workflow runs the same benchmarks on every push to `main` and every pull request.
 
 ## License
 

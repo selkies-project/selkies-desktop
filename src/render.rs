@@ -148,7 +148,31 @@ pub struct Fonts {
 impl Fonts {
     /// Loads the system fonts and picks the UI family.
     pub fn new() -> Fonts {
-        let mut system = FontSystem::new();
+        Fonts::with_system(FontSystem::new())
+    }
+
+    /// Loads only the given font files and picks the UI family among them,
+    /// so that what is shaped does not depend on the fonts installed.
+    ///
+    /// # Arguments
+    /// * `paths` - The font files.
+    /// * `locale` - The locale whose fallback fonts are preferred, such as `en-US`.
+    ///
+    /// # Errors
+    /// The error of the first file that cannot be read.
+    pub fn from_files(paths: &[&std::path::Path], locale: &str) -> std::io::Result<Fonts> {
+        let mut db = cosmic_text::fontdb::Database::new();
+        for path in paths {
+            db.load_font_file(path)?;
+        }
+        Ok(Fonts::with_system(FontSystem::new_with_locale_and_db(
+            locale.to_string(),
+            db,
+        )))
+    }
+
+    /// Picks the UI family among the fonts of a font system.
+    fn with_system(mut system: FontSystem) -> Fonts {
         let installed: Vec<String> = system
             .db()
             .faces()
@@ -1019,6 +1043,25 @@ mod tests {
         assert_eq!(px(0, 0), 255);
         assert_eq!(px(9, 9), 255);
         assert_eq!(px(10, 10), 0);
+    }
+
+    #[test]
+    fn fonts_from_files_pick_among_them() {
+        let missing = std::path::Path::new("/nonexistent/selkies-desktop/font.ttf");
+        assert!(Fonts::from_files(&[missing], "en-US").is_err());
+        let fonts = Fonts::from_files(&[], "en-US").unwrap();
+        assert_eq!(fonts.family, "sans-serif");
+        let dejavu = std::path::Path::new("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+        if dejavu.exists() {
+            let mut fonts = Fonts::from_files(&[dejavu], "en-US").unwrap();
+            assert_eq!(fonts.family, "DejaVu Sans");
+            assert!(fonts.shape("Files", 13.0, false).width > 0.0);
+        } else {
+            eprintln!(
+                "{} is not installed: only the empty font set was checked",
+                dejavu.display()
+            );
+        }
     }
 
     #[test]
