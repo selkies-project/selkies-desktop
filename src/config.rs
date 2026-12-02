@@ -259,48 +259,59 @@ impl Default for Config {
     }
 }
 
+/// The directory an environment variable names, when it names one by an absolute path.
+///
+/// The XDG Base Directory specification has a relative path in its variables
+/// taken as invalid and ignored, as an empty one is.
+pub fn env_dir(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+/// The directories a `:`-separated environment variable lists, its relative
+/// entries left out; `default` when it lists none.
+pub fn env_dirs(var: &str, default: &str) -> Vec<PathBuf> {
+    let listed = |raw: &str| -> Vec<PathBuf> {
+        raw.split(':')
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .collect()
+    };
+    let dirs = std::env::var(var).map(|raw| listed(&raw)).unwrap_or_default();
+    if dirs.is_empty() { listed(default) } else { dirs }
+}
+
 /// The user's home directory.
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/"))
+    env_dir("HOME").unwrap_or_else(|| PathBuf::from("/"))
+}
+
+/// The user's configuration directory.
+pub fn config_home() -> PathBuf {
+    env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config"))
 }
 
 /// The directory the config file and reload trigger live in.
 pub fn config_dir() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".config"))
-        .join("selkies-desktop")
+    config_home().join("selkies-desktop")
 }
 
 /// The directory for state the desktop keeps between sessions.
 pub fn state_dir() -> PathBuf {
-    std::env::var_os("XDG_STATE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
+    env_dir("XDG_STATE_HOME")
         .unwrap_or_else(|| home().join(".local/state"))
         .join("selkies-desktop")
 }
 
 /// The user's data directory.
 pub fn data_home() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".local/share"))
+    env_dir("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local/share"))
 }
 
 /// The system data directories, in precedence order.
 pub fn data_dirs() -> Vec<PathBuf> {
-    let raw = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty());
-    let raw = raw.unwrap_or_else(|| "/usr/local/share:/usr/share".to_string());
-    let mut dirs: Vec<PathBuf> = raw
-        .split(':')
-        .filter(|d| !d.is_empty())
-        .map(PathBuf::from)
-        .collect();
+    let mut dirs = env_dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
     for required in ["/usr/share", "/usr/local/share"] {
         if !dirs.iter().any(|d| d == Path::new(required)) {
             dirs.push(PathBuf::from(required));

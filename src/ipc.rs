@@ -61,10 +61,7 @@ impl Command {
 /// The socket path: under the runtime directory, named after the display so
 /// one desktop per session is reachable.
 pub fn socket_path() -> PathBuf {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|d| !d.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let dir = crate::config::env_dir("XDG_RUNTIME_DIR").unwrap_or_else(std::env::temp_dir);
     let display = std::env::var("WAYLAND_DISPLAY")
         .ok()
         .filter(|d| !d.is_empty())

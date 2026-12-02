@@ -153,21 +153,9 @@ pub fn theme_in(dirs: &[PathBuf], name: &str) -> bool {
 /// `~/.themes`, then the system data directories.
 fn theme_dirs() -> Vec<PathBuf> {
     let home = config::home();
-    let data_home = std::env::var_os("XDG_DATA_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".local/share"));
-    let data_dirs = std::env::var("XDG_DATA_DIRS")
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_string());
-    let mut dirs = vec![data_home.join("themes"), home.join(".themes")];
-    dirs.extend(
-        data_dirs
-            .split(':')
-            .filter(|dir| !dir.is_empty())
-            .map(|dir| Path::new(dir).join("themes")),
-    );
+    let data_dirs = config::env_dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
+    let mut dirs = vec![config::data_home().join("themes"), home.join(".themes")];
+    dirs.extend(data_dirs.iter().map(|dir| dir.join("themes")));
     dirs
 }
 

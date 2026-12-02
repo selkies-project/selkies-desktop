@@ -4,7 +4,7 @@
 //! and the `mimeinfo.cache` of every applications directory.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::config;
 
@@ -318,12 +318,8 @@ fn mime_dirs() -> Vec<PathBuf> {
 /// The `mimeapps.list` files in precedence order.
 fn mimeapps_files() -> Vec<PathBuf> {
     let mut files = vec![user_mimeapps()];
-    let config_dirs = std::env::var("XDG_CONFIG_DIRS")
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "/etc/xdg".to_string());
-    for dir in config_dirs.split(':').filter(|d| !d.is_empty()) {
-        files.push(Path::new(dir).join("mimeapps.list"));
+    for dir in config::env_dirs("XDG_CONFIG_DIRS", "/etc/xdg") {
+        files.push(dir.join("mimeapps.list"));
     }
     for dir in crate::entries::applications_dirs() {
         files.push(dir.join("mimeapps.list"));
@@ -333,11 +329,7 @@ fn mimeapps_files() -> Vec<PathBuf> {
 
 /// The user's own `mimeapps.list`.
 pub fn user_mimeapps() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| config::home().join(".config"))
-        .join("mimeapps.list")
+    config::config_home().join("mimeapps.list")
 }
 
 /// Reads the three groups of a `mimeapps.list` into the maps, keeping earlier
