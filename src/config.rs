@@ -783,13 +783,20 @@ mod tests {
 
     #[test]
     fn saves_keeping_other_lines() {
-        let dir = std::env::temp_dir().join(format!("selkies-desktop-config-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = tempfile::Builder::new()
+            .prefix("selkies-desktop-config-")
+            .tempdir()
+            .unwrap();
+        let dir = scratch.path().to_path_buf();
         unsafe {
             std::env::set_var("XDG_CONFIG_HOME", &dir);
         }
-        std::fs::create_dir_all(config_dir()).unwrap();
-        std::fs::write(config_file(), "# mine\nclock_format = %H\nfavorites = foot\n").unwrap();
+        let file = config_file();
+        if !(file.is_absolute() && !file.components().any(|c| c == Component::ParentDir)) {
+            panic!("{} is not an absolute path without '..'", file.display());
+        }
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "# mine\nclock_format = %H\nfavorites = foot\n").unwrap();
         save(&[
             ("clock_format", "%H:%M".to_string()),
             ("panel_position", "top".to_string()),
@@ -804,7 +811,6 @@ mod tests {
         let values = parse(&std::fs::read_to_string(config_file()).unwrap());
         assert!(!values.contains_key("favorites"));
         assert_eq!(values.get("panel_position").map(String::as_str), Some("top"));
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

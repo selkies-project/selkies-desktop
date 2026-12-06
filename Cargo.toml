@@ -61,3 +61,4 @@ strip = "none"
 # which installs the cargo-codspeed of the same version) and by Criterion under `cargo bench`.  Only the
 # benchmarks link it; the binary's dependencies are unchanged.
 criterion = { package = "codspeed-criterion-compat", version = "6.0.0" }
+tempfile = "3"

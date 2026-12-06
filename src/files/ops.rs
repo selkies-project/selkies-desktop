@@ -416,21 +416,26 @@ mod tests {
 
     #[test]
     fn unique_names_number_and_mark_copies() {
-        let dir = std::env::temp_dir().join(format!("selkies-files-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = tempfile::Builder::new()
+            .prefix("selkies-files-test-")
+            .tempdir()
+            .unwrap();
+        let dir = scratch.path().to_path_buf();
         std::fs::write(dir.join("a.txt"), b"").unwrap();
         assert_eq!(unique_name(&dir, "b.txt", false), dir.join("b.txt"));
         assert_eq!(unique_name(&dir, "a.txt", true), dir.join("a (copy).txt"));
         assert_eq!(unique_name(&dir, "a.txt", false), dir.join("a (2).txt"));
         std::fs::write(dir.join("a (2).txt"), b"").unwrap();
         assert_eq!(unique_name(&dir, "a.txt", false), dir.join("a (3).txt"));
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn copies_and_moves_trees() {
-        let dir = std::env::temp_dir().join(format!("selkies-files-ops-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = tempfile::Builder::new()
+            .prefix("selkies-files-ops-")
+            .tempdir()
+            .unwrap();
+        let dir = scratch.path().to_path_buf();
         std::fs::create_dir_all(dir.join("src/inner")).unwrap();
         std::fs::write(dir.join("src/inner/f.txt"), b"hello").unwrap();
         std::fs::create_dir_all(dir.join("dest")).unwrap();
@@ -444,7 +449,6 @@ mod tests {
         assert!(!dir.join("src").exists());
         let errors = transfer(3, &[dir.join("dest")], &dir.join("dest/src"), false, &noop);
         assert_eq!(errors.len(), 1);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Runs `work` against a fresh named pipe in a directory of its own, and fails if it waits on it.
@@ -454,7 +458,11 @@ mod tests {
     ) -> T {
         use std::os::unix::ffi::OsStrExt;
 
-        let dir = std::env::temp_dir().join(format!("selkies-pipe-{name}-{}", std::process::id()));
+        let scratch = tempfile::Builder::new()
+            .prefix(&format!("selkies-pipe-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = scratch.path().to_path_buf();
         std::fs::create_dir_all(dir.join("dest")).unwrap();
         let pipe = dir.join("pipe.png");
         let path = std::ffi::CString::new(pipe.as_os_str().as_bytes()).unwrap();
@@ -463,7 +471,7 @@ mod tests {
         let dest = dir.join("dest");
         std::thread::spawn(move || tx.send(work(pipe, dest)));
         let result = rx.recv_timeout(std::time::Duration::from_secs(2));
-        let _ = std::fs::remove_dir_all(dir);
+        drop(scratch);
         result.expect("it waits on the pipe")
     }
 

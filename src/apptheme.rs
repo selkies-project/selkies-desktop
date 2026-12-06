@@ -383,7 +383,11 @@ mod tests {
 
     #[test]
     fn finds_installed_themes() {
-        let root = std::env::temp_dir().join(format!("selkies-desktop-apptheme-{}", std::process::id()));
+        let scratch = tempfile::Builder::new()
+            .prefix("selkies-desktop-apptheme-")
+            .tempdir()
+            .unwrap();
+        let root = scratch.path().to_path_buf();
         let user = root.join("user");
         let system = root.join("system");
         std::fs::create_dir_all(system.join("Adwaita-dark/gtk-3.0")).unwrap();
@@ -392,7 +396,6 @@ mod tests {
         assert!(theme_in(&[user.clone(), system.clone()], "Adwaita-dark"));
         assert!(!theme_in(std::slice::from_ref(&user), "Adwaita-dark"));
         assert!(!theme_in(&[user, system], "Breeze-Dark"));
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
