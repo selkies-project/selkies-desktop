@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Heads every pre-release's notes
+  PRERELEASE_NOTICE: "**Pre-releases may contain security vulnerabilities. We do not publish advisories for vulnerabilities introduced and fixed between consecutive versioned releases.**"
+
 jobs:
   build:
     permissions:
@@ -53,6 +57,9 @@ jobs:
           name: ${{ steps.sha.outputs.short }}
           # Tag this commit, not main's head by the time the build finished
           target_commitish: ${{ github.sha }}
-          body: ${{ github.event.head_commit.message }}
+          body: |
+            ${{ env.PRERELEASE_NOTICE }}
+
+            ${{ github.event.head_commit.message }}
           prerelease: true
           files: out/*
