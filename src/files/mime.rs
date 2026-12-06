@@ -46,6 +46,9 @@ impl MimeDb {
     pub fn load() -> MimeDb {
         let mut db = MimeDb::default();
         for dir in mime_dirs().iter().rev() {
+            if !(dir.is_absolute() && !dir.components().any(|c| c == Component::ParentDir)) {
+                continue;
+            }
             if let Ok(text) = std::fs::read_to_string(dir.join("globs2")) {
                 db.read_globs(&text);
             }
@@ -184,16 +187,11 @@ impl MimeDb {
         if let Some(known) = self.comments.get(mime) {
             return known.clone();
         }
-        let comment = mime_dirs()
-            .iter()
-            .map(|dir| dir.join(format!("{mime}.xml")))
-            .find(|p| p.is_file())
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|text| {
-                let start = text.find("<comment>")? + "<comment>".len();
-                let end = text[start..].find("</comment>")? + start;
-                Some(text[start..end].trim().to_string())
-            });
+        let comment = type_file_text(mime).and_then(|text| {
+            let start = text.find("<comment>")? + "<comment>".len();
+            let end = text[start..].find("</comment>")? + start;
+            Some(text[start..end].trim().to_string())
+        });
         self.comments.insert(mime.to_string(), comment.clone());
         comment
     }
@@ -228,6 +226,9 @@ impl MimeDb {
         let mut added: HashMap<String, Vec<String>> = HashMap::new();
         let mut removed: HashMap<String, Vec<String>> = HashMap::new();
         for path in mimeapps_files() {
+            if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+                continue;
+            }
             let Ok(text) = std::fs::read_to_string(&path) else {
                 continue;
             };
@@ -307,6 +308,21 @@ pub fn glob_matches(pattern: &str, name: &str) -> bool {
         }
     }
     go(&p, &n)
+}
+
+/// The text of the first `<type>.xml` of `mime` in the mime directories, the user's first; a
+/// directory whose path is not absolute and free of `..` is passed over.
+fn type_file_text(mime: &str) -> Option<String> {
+    for dir in mime_dirs() {
+        if !(dir.is_absolute() && !dir.components().any(|c| c == Component::ParentDir)) {
+            continue;
+        }
+        let path = dir.join(format!("{mime}.xml"));
+        if path.is_file() {
+            return std::fs::read_to_string(&path).ok();
+        }
+    }
+    None
 }
 
 /// The mime directories, the user's first.

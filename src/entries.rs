@@ -302,9 +302,14 @@ pub fn applications_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// The user's Desktop directory.
+/// The user's Desktop directory: the one `user-dirs.dirs` names, else
+/// `~/Desktop`, which a `user-dirs.dirs` path that is not absolute and free
+/// of `..` also gives.
 pub fn desktop_dir() -> PathBuf {
     let user_dirs = config::home().join(".config/user-dirs.dirs");
+    if !(user_dirs.is_absolute() && !user_dirs.components().any(|c| c == Component::ParentDir)) {
+        return config::home().join("Desktop");
+    }
     if let Ok(text) = std::fs::read_to_string(user_dirs) {
         for line in text.lines() {
             if let Some(value) = line.trim().strip_prefix("XDG_DESKTOP_DIR=") {
@@ -384,8 +389,12 @@ impl Group {
 }
 
 /// Reads the `[Desktop Entry]` group of a file.  Lines longer than the limit
-/// are kept whole; other groups are ignored.
+/// are kept whole; other groups are ignored, and so is a file whose path is
+/// not absolute and free of `..`.
 fn read_entry_group(path: &Path) -> Option<Group> {
+    if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+        return None;
+    }
     let text = std::fs::read_to_string(path).ok()?;
     let mut group = Group::default();
     let mut in_entry = false;
@@ -1025,9 +1034,14 @@ fn recent_file() -> PathBuf {
     config::state_dir().join("recent")
 }
 
-/// Desktop file IDs launched most recently, newest first.
+/// Desktop file IDs launched most recently, newest first; none where the
+/// list's path is not absolute and free of `..`.
 pub fn recent() -> Vec<String> {
-    std::fs::read_to_string(recent_file())
+    let path = recent_file();
+    if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+        return Vec::new();
+    }
+    std::fs::read_to_string(&path)
         .map(|text| {
             text.lines()
                 .map(|l| l.trim().to_string())

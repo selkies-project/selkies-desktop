@@ -11,7 +11,7 @@ use std::ffi::CString;
 use std::os::fd::RawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -998,10 +998,14 @@ pub fn places() -> Vec<Place> {
     list
 }
 
-/// Reads the XDG user directories file.
+/// Reads the XDG user directories file; none where its path is not absolute
+/// and free of `..`.
 fn read_user_dirs() -> HashMap<String, PathBuf> {
     let mut dirs = HashMap::new();
     let path = config::config_home().join("user-dirs.dirs");
+    if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+        return dirs;
+    }
     let Ok(text) = std::fs::read_to_string(path) else {
         return dirs;
     };

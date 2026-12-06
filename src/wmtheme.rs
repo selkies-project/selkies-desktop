@@ -684,7 +684,8 @@ fn write_theme(name: &str, theme: Theme, style: WindowStyle) -> std::io::Result<
 
 /// Edits the window manager's `rc.xml` for the style; returns whether it
 /// changed.  A labwc file that cannot be written is left alone, and so is
-/// an openbox user file that is not this module's copy of the system file.
+/// an openbox user file that is not this module's copy of the system file,
+/// and a file whose path is not absolute and free of `..`.
 ///
 /// # Arguments
 /// * `manager` - The window manager.
@@ -693,6 +694,9 @@ fn write_rc(manager: Manager, style: WindowStyle) -> std::io::Result<bool> {
     match manager {
         Manager::Labwc => {
             let path = rc_path(manager);
+            if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+                return Ok(false);
+            }
             let Ok(rc) = std::fs::read_to_string(&path) else {
                 return Ok(false);
             };
@@ -709,6 +713,9 @@ fn write_rc(manager: Manager, style: WindowStyle) -> std::io::Result<bool> {
                 .map(Path::to_path_buf)
                 .unwrap_or_else(|| config::home().join(".config"))
                 .join("openbox/rc.xml");
+            if !(user.is_absolute() && !user.components().any(|c| c == Component::ParentDir)) {
+                return Ok(false);
+            }
             let existing = std::fs::read_to_string(&user).ok();
             if existing.as_ref().is_some_and(|text| !text.contains(RC_MARKER)) {
                 return Ok(false);
@@ -729,6 +736,21 @@ fn write_rc(manager: Manager, style: WindowStyle) -> std::io::Result<bool> {
             write_if_changed(&user, &edited)
         }
     }
+}
+
+/// The theme the window manager's `rc.xml` selects; the default where it
+/// selects none, cannot be read, or its path is not absolute and free of `..`.
+///
+/// # Arguments
+/// * `manager` - The window manager.
+fn current_theme(manager: Manager) -> String {
+    let path = rc_path(manager);
+    if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+        return DEFAULT_THEME.to_string();
+    }
+    std::fs::read_to_string(&path)
+        .map(|rc| theme_name(&rc))
+        .unwrap_or_else(|_| DEFAULT_THEME.to_string())
 }
 
 /// Tells a running window manager to read its configuration and theme
@@ -758,9 +780,7 @@ pub fn apply(config: &Config) {
     let Some((manager, _)) = managers.first() else {
         return;
     };
-    let name = std::fs::read_to_string(rc_path(*manager))
-        .map(|rc| theme_name(&rc))
-        .unwrap_or_else(|_| DEFAULT_THEME.to_string());
+    let name = current_theme(*manager);
     let debug = std::env::var_os("SELKIES_DESKTOP_DEBUG").is_some();
     let mut changed = false;
     match write_theme(&name, config.theme, config.window) {

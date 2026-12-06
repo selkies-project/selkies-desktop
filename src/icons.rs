@@ -4,7 +4,7 @@
 //! their own.  Loaded icons are cached by name and pixel size.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use tiny_skia::Pixmap;
@@ -372,7 +372,8 @@ impl Icons {
     }
 }
 
-/// Reads the GTK icon theme setting the user or the image may have left.
+/// Reads the GTK icon theme setting the user or the image may have left; a
+/// settings file whose path is not absolute and free of `..` is passed over.
 fn gtk_icon_theme() -> Option<String> {
     let candidates = [
         config::home().join(".config/gtk-3.0/settings.ini"),
@@ -380,6 +381,9 @@ fn gtk_icon_theme() -> Option<String> {
         PathBuf::from("/etc/gtk-3.0/settings.ini"),
     ];
     for path in candidates {
+        if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+            continue;
+        }
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };

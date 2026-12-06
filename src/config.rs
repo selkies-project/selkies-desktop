@@ -335,6 +335,15 @@ pub fn config_file() -> PathBuf {
     config_dir().join("config")
 }
 
+/// The text of the file at `path`, empty where it cannot be read or its path is not absolute
+/// and free of `..`.
+fn read_or_empty(path: &Path) -> String {
+    if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+        return String::new();
+    }
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
 /// Wallpaper files looked for when none is configured, in order.
 fn default_wallpapers() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
@@ -351,7 +360,7 @@ fn default_wallpapers() -> Vec<PathBuf> {
 impl Config {
     /// Reads the config file and the environment.
     pub fn load() -> Config {
-        let text = std::fs::read_to_string(config_file()).unwrap_or_default();
+        let text = read_or_empty(&config_file());
         let mut values = parse(&text);
         for (key, value) in std::env::vars() {
             if let Some(name) = key.strip_prefix("SELKIES_DESKTOP_")
@@ -802,13 +811,13 @@ mod tests {
             ("panel_position", "top".to_string()),
         ])
         .unwrap();
-        let text = std::fs::read_to_string(config_file()).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
         assert_eq!(
             text,
             "# mine\nclock_format = %H:%M\nfavorites = foot\npanel_position = top\n"
         );
         save(&[("favorites", String::new())]).unwrap();
-        let values = parse(&std::fs::read_to_string(config_file()).unwrap());
+        let values = parse(&std::fs::read_to_string(&file).unwrap());
         assert!(!values.contains_key("favorites"));
         assert_eq!(values.get("panel_position").map(String::as_str), Some("top"));
     }
