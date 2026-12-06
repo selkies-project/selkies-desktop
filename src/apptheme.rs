@@ -17,7 +17,7 @@
 //! whatever backend GLib is configured with, on a thread of their own, since
 //! a session without a bus makes GLib start one through the X display.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -259,7 +259,30 @@ fn set_keys(dark: bool, debug: bool) {
 pub fn apply(config: &Config) {
     let dark = is_dark(config.theme);
     let debug = std::env::var_os("SELKIES_DESKTOP_DEBUG").is_some();
+    write_settings_ini(dark, debug);
+    if ask(&WANTED, dark) {
+        std::thread::spawn(move || {
+            let mut applied = APPLIED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let wanted = WANTED.load(Ordering::SeqCst);
+            if *applied != wanted {
+                set_keys(wanted == DARK, debug);
+                *applied = wanted;
+            }
+        });
+    }
+}
+
+/// Sets the dark preference in GTK 3's `settings.ini`, written only where it differs; a path that
+/// is not absolute and free of `..` is left alone.
+///
+/// # Arguments
+/// * `dark` - Whether the scheme is dark.
+/// * `debug` - Whether a failure is reported on stderr.
+fn write_settings_ini(dark: bool, debug: bool) {
     let path = gtk3_settings_path();
+    if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+        return;
+    }
     let current = std::fs::read_to_string(&path).unwrap_or_default();
     let edited = settings_ini(&current, dark);
     if edited != current {
@@ -272,16 +295,6 @@ pub fn apply(config: &Config) {
         {
             eprintln!("selkies-desktop: {} left as it is: {error}", path.display());
         }
-    }
-    if ask(&WANTED, dark) {
-        std::thread::spawn(move || {
-            let mut applied = APPLIED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            let wanted = WANTED.load(Ordering::SeqCst);
-            if *applied != wanted {
-                set_keys(wanted == DARK, debug);
-                *applied = wanted;
-            }
-        });
     }
 }
 

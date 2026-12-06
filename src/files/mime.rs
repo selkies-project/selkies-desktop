@@ -4,7 +4,7 @@
 //! and the `mimeinfo.cache` of every applications directory.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 
 use crate::config;
 
@@ -235,6 +235,9 @@ impl MimeDb {
         }
         let mut cached: HashMap<String, Vec<String>> = HashMap::new();
         for dir in crate::entries::applications_dirs() {
+            if !(dir.is_absolute() && !dir.components().any(|c| c == Component::ParentDir)) {
+                continue;
+            }
             if let Ok(text) = std::fs::read_to_string(dir.join("mimeinfo.cache")) {
                 read_cache(&text, &mut cached);
             }

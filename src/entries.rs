@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::config::{self, Config};
 
@@ -509,6 +509,9 @@ fn scan_dir(
     seen: &mut HashSet<String>,
     out: &mut Vec<Entry>,
 ) {
+    if !(dir.is_absolute() && !dir.components().any(|c| c == Component::ParentDir)) {
+        return;
+    }
     let Ok(read) = std::fs::read_dir(dir) else {
         return;
     };
@@ -536,9 +539,13 @@ fn scan_dir(
 }
 
 /// Reads the launchers on the user's desktop; these are shown as placed, so
-/// only the entry type is checked.
+/// only the entry type is checked.  A desktop directory whose path is not
+/// absolute and free of `..` holds none.
 fn load_desktop_dir(locales: &[String]) -> Vec<Entry> {
     let dir = desktop_dir();
+    if !(dir.is_absolute() && !dir.components().any(|c| c == Component::ParentDir)) {
+        return Vec::new();
+    }
     let Ok(read) = std::fs::read_dir(&dir) else {
         return Vec::new();
     };
@@ -835,7 +842,18 @@ pub const FILES_ID: &str = "selkies-desktop-files.desktop";
 /// directory when it is missing, so the menu lists it and `xdg-open` hands
 /// folders to it, and makes it the folder handler when none is set.
 pub fn ensure_files_entry() {
+    write_files_entry();
+    set_folder_handler();
+}
+
+/// Writes the file manager's desktop entry into the user's applications
+/// directory when it is missing; a directory whose path is not absolute and
+/// free of `..` is left alone.
+fn write_files_entry() {
     let dir = config::data_home().join("applications");
+    if !(dir.is_absolute() && !dir.components().any(|c| c == Component::ParentDir)) {
+        return;
+    }
     let path = dir.join(FILES_ID);
     if !path.is_file() && std::fs::create_dir_all(&dir).is_ok() {
         let mut text = String::from("[Desktop Entry]\nType=Application\nName=Files\n");
@@ -852,7 +870,16 @@ pub fn ensure_files_entry() {
         );
         let _ = std::fs::write(&path, text);
     }
+}
+
+/// Makes the file manager the folder handler in the user's `mimeapps.list`
+/// when none is set; a list whose path is not absolute and free of `..` is
+/// left alone.
+fn set_folder_handler() {
     let mimeapps = crate::files::mime::user_mimeapps();
+    if !(mimeapps.is_absolute() && !mimeapps.components().any(|c| c == Component::ParentDir)) {
+        return;
+    }
     let text = std::fs::read_to_string(&mimeapps).unwrap_or_default();
     if !default_set(&text, "inode/directory")
         && let Some(parent) = mimeapps.parent()
@@ -1016,9 +1043,15 @@ fn record_recent(id: &str) {
     ids.retain(|existing| existing != id);
     ids.insert(0, id.to_string());
     ids.truncate(RECENT_LIMIT);
-    let dir = config::state_dir();
-    if std::fs::create_dir_all(&dir).is_ok() {
-        let _ = std::fs::write(recent_file(), ids.join("\n") + "\n");
+    let path = recent_file();
+    if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+        return;
+    }
+    if path
+        .parent()
+        .is_some_and(|dir| std::fs::create_dir_all(dir).is_ok())
+    {
+        let _ = std::fs::write(&path, ids.join("\n") + "\n");
     }
 }
 

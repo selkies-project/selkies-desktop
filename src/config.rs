@@ -3,7 +3,7 @@
 //! variable, which is how Selkies containers are configured.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use tiny_skia::Color;
 
@@ -692,9 +692,12 @@ fn wallpaper_override(values: &HashMap<String, String>, suffix: &str) -> Wallpap
 /// * `changes` - Keys and their new values; an empty value removes the key.
 ///
 /// # Errors
-/// The file could not be written.
+/// The file could not be written, or its path is not absolute and free of `..`.
 pub fn save(changes: &[(&str, String)]) -> std::io::Result<()> {
     let path = config_file();
+    if !(path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }

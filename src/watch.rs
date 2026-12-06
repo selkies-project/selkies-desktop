@@ -5,7 +5,7 @@
 use std::ffi::CString;
 use std::os::fd::RawFd;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::config;
@@ -45,12 +45,7 @@ impl Watcher {
             return;
         }
         let trigger = trigger_file();
-        if let Some(parent) = trigger.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if !trigger.exists() {
-            let _ = std::fs::write(&trigger, b"");
-        }
+        make_trigger(&trigger);
         self.watch(&trigger, libc::IN_ATTRIB | libc::IN_MODIFY | libc::IN_CLOSE_WRITE);
         let dir_mask = libc::IN_CREATE
             | libc::IN_DELETE
@@ -63,7 +58,7 @@ impl Watcher {
         }
         self.watch(&entries::desktop_dir(), dir_mask);
         let config_dir = config::config_dir();
-        let _ = std::fs::create_dir_all(&config_dir);
+        make_dir(&config_dir);
         self.watch(&config_dir, dir_mask);
     }
 
@@ -137,4 +132,27 @@ impl Drop for Watcher {
             }
         }
     }
+}
+
+/// Creates the reload trigger and its directory where missing; a path that is
+/// not absolute and free of `..` is left alone.
+fn make_trigger(trigger: &Path) {
+    if !(trigger.is_absolute() && !trigger.components().any(|c| c == Component::ParentDir)) {
+        return;
+    }
+    if let Some(parent) = trigger.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if !trigger.exists() {
+        let _ = std::fs::write(trigger, b"");
+    }
+}
+
+/// Creates a watched directory where missing; a path that is not absolute and
+/// free of `..` is left alone.
+fn make_dir(dir: &Path) {
+    if !(dir.is_absolute() && !dir.components().any(|c| c == Component::ParentDir)) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(dir);
 }
