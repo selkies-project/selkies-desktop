@@ -63,7 +63,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
-          components: clippy
+          components: clippy, llvm-tools
 
       - name: cargo build and test
         run: cargo build && cargo test
@@ -83,6 +83,23 @@ jobs:
 
       - name: The pointer driver builds
         run: cargo build --manifest-path tests/driver/Cargo.toml
+
+      # The tests again under instrumentation, for coverage: the plain run above
+      # is the gate, so a failure here leaves the job green
+      - name: Coverage
+        id: coverage
+        if: ${{ matrix.target.arch == 'x86_64' }}
+        continue-on-error: true
+        run: |
+          cargo install --locked cargo-llvm-cov --version 0.9.4
+          cargo llvm-cov --lcov --output-path lcov.info
+
+      - name: Upload the coverage to Codecov
+        if: ${{ steps.coverage.outcome == 'success' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
 
   static:
     name: static binary (${{ matrix.target.arch }})
