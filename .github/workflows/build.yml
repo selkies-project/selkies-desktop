@@ -43,7 +43,7 @@ jobs:
         # objects and rust-lld, no system cross toolchain
         env:
           ARCH: ${{ inputs.arch }}
-        run: cargo build --release --target "${ARCH}-unknown-linux-musl"
+        run: cargo build --locked --release --target "${ARCH}-unknown-linux-musl"
 
       - name: Name and checksum
         env:
