@@ -63,18 +63,20 @@ people reach for in a multi-application container:
   their own frames keep them instead of getting a second one; the image's
   per-application rules and its `NO_DECOR` rule are left as they are.
 * **Applications** take the scheme as well: colors with light text on darker
-  menus count as dark, any others as light.  GTK 3's
-  `gtk-application-prefer-dark-theme` is written to
-  `~/.config/gtk-3.0/settings.ini`, which GTK 3 programs read as they start,
-  and Chromium and Firefox with them when no portal answers.  The GSettings
-  key `org.gnome.desktop.interface color-scheme` is set to `prefer-dark` or
-  `prefer-light` with `gsettings`; the GTK and GNOME backends of
-  xdg-desktop-portal serve it as the portal's `color-scheme`, so where the
-  image runs one, libadwaita, Chromium, Firefox and Qt 6 programs under the
-  gnome platform theme change at once.  Without a portal libadwaita stays
-  light.  A `gtk-theme` of Adwaita becomes Adwaita-dark and back where that
-  theme is installed, which GTK 3 programs under Wayland follow at once,
-  except that one started under a dark scheme stays dark until it restarts.
+  menus count as dark, any others as light.  libadwaita, Qt 6, Chromium and
+  Firefox programs change at once through the settings portal
+  (`org.freedesktop.portal.Settings`), which the desktop serves on the
+  session bus with the scheme and the accent color.  Where
+  xdg-desktop-portal is installed the desktop leaves the portal to it and
+  sets the GSettings key `org.gnome.desktop.interface color-scheme` its GTK
+  and GNOME backends serve, with `gsettings`, to `prefer-dark` or
+  `prefer-light`.  GTK 3's `gtk-application-prefer-dark-theme` is written to
+  `~/.config/gtk-3.0/settings.ini`, which GTK 3 programs read as they start.
+  Qt 6 widgets under the gtk3 platform theme are told the scheme at once but
+  draw in the colors of the GTK 3 theme they started with.  A `gtk-theme` of
+  Adwaita becomes Adwaita-dark and back where that theme is installed, which
+  GTK 3 programs under Wayland follow at once, except that one started under
+  a dark scheme stays dark until it restarts.
 * **Files**, a small file manager in the start menu, opened by `xdg-open` for
   folders and by the wallpaper picker: a sidebar with the home, Desktop,
   Documents, Downloads, Pictures, Music and Videos folders that exist, icon

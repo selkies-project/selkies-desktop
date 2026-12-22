@@ -39,6 +39,8 @@ resvg = { version = "0.48", default-features = false, features = ["text", "syste
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # Keysym names and the characters they produce, for the menu's search box.
 xkeysym = "0.2"
+# The settings portal on the session bus, over zbus's own transport and executor.
+zbus = { version = "6", default-features = false, features = ["default-rt", "proxy", "service"] }
 libc = "0.2"
 memmap2 = "0.9"
 

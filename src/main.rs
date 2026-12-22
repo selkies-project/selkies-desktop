@@ -12,6 +12,7 @@ mod event;
 mod files;
 mod icons;
 mod ipc;
+mod portal;
 mod tray;
 mod ui;
 mod watch;

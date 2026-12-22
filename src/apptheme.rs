@@ -1,28 +1,31 @@
 //! The light or dark preference applications are given, taken from the
 //! interface colors so programs started on the desktop match the bar and the
-//! popups.  Each toolkit reads it in its own place.  GTK 3, and Chromium and
-//! Firefox through it when no portal answers, read
+//! popups.  Each toolkit reads it in its own place.  libadwaita, Qt 6,
+//! Chromium and Firefox follow the settings portal at once, which the desktop
+//! serves itself where the session has none ([`crate::portal`]).  GTK 3, and
+//! Chromium and Firefox through it when no portal answers, read
 //! `gtk-application-prefer-dark-theme` from `gtk-3.0/settings.ini` as they
 //! start, and GTK 3 keeps the dark variant it asks for until it exits.  The
 //! GSettings key `org.gnome.desktop.interface color-scheme` is what the GTK
-//! and GNOME backends of xdg-desktop-portal serve as
-//! `org.freedesktop.appearance color-scheme`, which libadwaita, Chromium,
-//! Firefox and Qt 6 under its gnome platform theme follow at once through the
-//! portal; libadwaita reads the key itself only with `ADW_DISABLE_PORTAL`
-//! set.  The `gtk-theme` key is moved between Adwaita and Adwaita-dark when
-//! it names one of them, which GTK 3 follows at once under Wayland; GTK 3 has
-//! no Adwaita-dark of its own and falls back to the light Adwaita for a theme
-//! it cannot find, so the dark name is only set where a theme of that name is
+//! and GNOME backends of an installed xdg-desktop-portal serve as
+//! `org.freedesktop.appearance color-scheme`; libadwaita reads the key itself
+//! only with `ADW_DISABLE_PORTAL` set.  The `gtk-theme` key is moved between
+//! Adwaita and Adwaita-dark when it names one of them, which GTK 3 follows at
+//! once under Wayland; GTK 3 has no Adwaita-dark of its own and falls back to
+//! the light Adwaita for a theme it cannot find, so the dark name is only set
+//! where a theme of that name is
 //! installed.  The keys are set with the `gsettings` tool, so they reach
 //! whatever backend GLib is configured with, on a thread of their own, since
 //! a session without a bus makes GLib start one through the X display.
 
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Mutex, OnceLock};
 
 use crate::config::{self, Config};
+use crate::portal::{Appearance, Portal};
 use crate::ui::{self, Theme};
 
 /// The GSettings schema of the interface preferences.
@@ -47,6 +50,8 @@ static WANTED: AtomicU8 = AtomicU8::new(UNSET);
 /// The scheme the GSettings keys were last set to, held while a thread sets
 /// them.
 static APPLIED: Mutex<u8> = Mutex::new(UNSET);
+/// Where the thread that serves the settings portal takes the appearance.
+static PORTAL: OnceLock<Sender<Appearance>> = OnceLock::new();
 
 /// Whether the interface colors make a dark scheme: text lighter than the
 /// menus and windows it sits on.
@@ -250,9 +255,37 @@ fn set_keys(dark: bool, debug: bool) {
     }
 }
 
+/// Serves the settings portal with each appearance received, trying again
+/// with the next one where it could not be served.
+///
+/// # Arguments
+/// * `appearances` - The desktop's looks, sent when the settings are applied.
+/// * `debug` - Whether to report what happened.
+fn serve_portal(appearances: Receiver<Appearance>, debug: bool) {
+    let mut served: Option<Portal> = None;
+    let mut last = None;
+    for appearance in appearances {
+        if last.replace(appearance) == Some(appearance) {
+            continue;
+        }
+        let result = match served.take() {
+            Some(portal) => portal.update(appearance).map(|()| portal),
+            None => Portal::start(appearance),
+        };
+        if debug {
+            match &result {
+                Ok(_) => eprintln!("selkies-desktop: settings portal {appearance:?}"),
+                Err(error) => eprintln!("selkies-desktop: settings portal not served: {error}"),
+            }
+        }
+        served = result.ok();
+    }
+}
+
 /// Gives applications the scheme of the settings: GTK 3's `settings.ini` is
-/// written when it differs, and the GSettings keys are set on a thread when
-/// the scheme differs from the one last set.
+/// written when it differs, the settings portal is served from a thread, and
+/// the GSettings keys are set on a thread when the scheme differs from the
+/// one last set.
 ///
 /// # Arguments
 /// * `config` - The settings.
@@ -260,6 +293,17 @@ pub fn apply(config: &Config) {
     let dark = is_dark(config.theme);
     let debug = std::env::var_os("SELKIES_DESKTOP_DEBUG").is_some();
     write_settings_ini(dark, debug);
+    let accent = config.theme.accent;
+    let _ = PORTAL
+        .get_or_init(|| {
+            let (sender, appearances) = channel();
+            std::thread::spawn(move || serve_portal(appearances, debug));
+            sender
+        })
+        .send(Appearance {
+            dark,
+            accent: (accent.red().into(), accent.green().into(), accent.blue().into()),
+        });
     if ask(&WANTED, dark) {
         std::thread::spawn(move || {
             let mut applied = APPLIED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
