@@ -126,7 +126,7 @@ fn run() -> i32 {
         None
     };
     let mut tray = if desktop.config.show_tray {
-        tray::Tray::new()
+        tray::Tray::new(None)
     } else {
         None
     };
@@ -188,7 +188,7 @@ fn run() -> i32 {
                 let r = r.scaled(scale);
                 geom::Rect::new(r.x + ox, r.y + oy, r.w, r.h)
             });
-            tray.place(slot, (desktop.panel_icon_size() + 4) * scale);
+            tray.place(slot, desktop.panel_icon_size() + 4, scale);
         }
         for id in desktop.window_ids() {
             if let Some(frame) = desktop.render_window(id) {
@@ -330,10 +330,8 @@ fn run() -> i32 {
         }
         if let Some(index) = tray_index
             && fds[index].revents & (libc::POLLIN | libc::POLLHUP) != 0
-            && let Some(t) = tray.as_mut()
-            && t.dispatch()
         {
-            desktop.set_tray_icons(t.count());
+            serve_tray(&mut tray, &mut desktop);
         }
         if fds[files_start..].iter().any(|fd| fd.revents & libc::POLLIN != 0) {
             desktop.files.drain_worker();
@@ -345,5 +343,56 @@ fn run() -> i32 {
                 eprintln!("selkies-desktop: handling took {took:?}");
             }
         }
+    }
+}
+
+/// Takes the tray's events and tells the bar how many icons it holds.  A tray
+/// whose display ended is dropped, as its descriptor would wake the loop
+/// without end.
+///
+/// # Arguments
+/// * `tray` - The tray host, `None` afterwards where its display is gone.
+/// * `desktop` - The desktop, whose bar leaves room for the icons.
+fn serve_tray(tray: &mut Option<tray::Tray>, desktop: &mut desktop::Desktop) {
+    let Some(host) = tray.as_mut() else {
+        return;
+    };
+    match host.dispatch() {
+        Ok(true) => desktop.set_tray_icons(host.count()),
+        Ok(false) => {}
+        Err(error) => {
+            eprintln!("selkies-desktop: the system tray's display is gone: {error}");
+            *tray = None;
+            desktop.set_tray_icons(0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tray::support::{App, XServer, wait_for};
+    use super::{desktop::Desktop, serve_tray, tray::Tray};
+
+    /// The bar leaves room for the icons the tray holds, and none once the
+    /// tray's display ended, where the tray goes too.
+    #[test]
+    fn the_bar_follows_the_tray() {
+        let Some(mut server) = XServer::start() else {
+            return;
+        };
+        let mut desktop = Desktop::load(false);
+        let mut tray = Tray::new(Some(&server.display));
+        let app = App::new(&server.display);
+        app.ask_to_dock(app.icon());
+        wait_for("room for the icon", || {
+            serve_tray(&mut tray, &mut desktop);
+            (desktop.tray_icons == 1).then_some(())
+        });
+        server.stop();
+        wait_for("end of the tray", || {
+            serve_tray(&mut tray, &mut desktop);
+            tray.is_none().then_some(())
+        });
+        assert_eq!(desktop.tray_icons, 0);
     }
 }
