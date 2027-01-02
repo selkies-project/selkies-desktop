@@ -57,6 +57,16 @@ pub struct Tray {
     changed: bool,
 }
 
+/// What the strip's window hears of.  Where its icons stand and how large
+/// they are is for the strip alone: whoever wants to move or size one, the
+/// application, or a window manager that still has a request from before the
+/// icon was docked, has the server ask the strip instead.
+fn holder_events() -> xproto::EventMask {
+    xproto::EventMask::SUBSTRUCTURE_NOTIFY
+        | xproto::EventMask::SUBSTRUCTURE_REDIRECT
+        | xproto::EventMask::STRUCTURE_NOTIFY
+}
+
 impl Tray {
     /// Connects to the X display and takes the tray selection.
     ///
@@ -124,9 +134,7 @@ impl Tray {
                         .background_pixel(0)
                         .border_pixel(0)
                         .colormap(colormap)
-                        .event_mask(
-                            xproto::EventMask::SUBSTRUCTURE_NOTIFY | xproto::EventMask::STRUCTURE_NOTIFY,
-                        ),
+                        .event_mask(holder_events()),
                 )
                 .ok()?;
             }
@@ -145,9 +153,7 @@ impl Tray {
                     &xproto::CreateWindowAux::new()
                         .override_redirect(1)
                         .background_pixel(screen.black_pixel)
-                        .event_mask(
-                            xproto::EventMask::SUBSTRUCTURE_NOTIFY | xproto::EventMask::STRUCTURE_NOTIFY,
-                        ),
+                        .event_mask(holder_events()),
                 )
                 .ok()?;
             }
@@ -229,6 +235,10 @@ impl Tray {
                         self.dock(data[2]);
                     }
                 }
+                XEvent::ConfigureRequest(e) if e.parent == self.holder => self.refuse_place(e.window),
+                XEvent::MapRequest(e) if e.parent == self.holder => {
+                    let _ = self.conn.map_window(e.window);
+                }
                 XEvent::DestroyNotify(e) => self.forget(e.window),
                 XEvent::Error(e) if e.error_kind == ErrorKind::Window => self.forget(e.bad_value),
                 XEvent::ReparentNotify(e) if e.parent != self.holder => {
@@ -299,6 +309,43 @@ impl Tray {
         let _ = self.conn.flush();
     }
 
+    /// Where an icon stands in the strip, once one is placed.
+    ///
+    /// # Arguments
+    /// * `index` - The icon's number in the strip, from the left.
+    fn place_of(&self, index: usize) -> Option<Rect> {
+        let size = self.icon_size;
+        self.slot.map(|slot| {
+            let x = self.gap + index as i32 * (size + self.gap);
+            Rect::new(x, (slot.h - size) / 2, size, size)
+        })
+    }
+
+    /// Answers an icon that asked for another place or size with the one it
+    /// has, as a window manager does, since some wait for an answer.
+    fn refuse_place(&self, icon: xproto::Window) {
+        let index = self.icons.iter().position(|w| *w == icon);
+        let Some((slot, at)) = self.slot.zip(index.and_then(|i| self.place_of(i))) else {
+            return;
+        };
+        let stays = xproto::ConfigureNotifyEvent {
+            response_type: xproto::CONFIGURE_NOTIFY_EVENT,
+            sequence: 0,
+            event: icon,
+            window: icon,
+            above_sibling: x11rb::NONE,
+            x: (slot.x + at.x) as i16,
+            y: (slot.y + at.y) as i16,
+            width: at.w as u16,
+            height: at.h as u16,
+            border_width: 0,
+            override_redirect: false,
+        };
+        let _ = self
+            .conn
+            .send_event(false, icon, xproto::EventMask::STRUCTURE_NOTIFY, stays);
+    }
+
     /// Lays the icons out in the strip and shows or hides it.
     fn arrange(&mut self) {
         let Some(slot) = self.slot.filter(|_| !self.icons.is_empty()) else {
@@ -308,7 +355,6 @@ impl Tray {
             }
             return;
         };
-        let size = self.icon_size;
         let _ = self.conn.configure_window(
             self.holder,
             &xproto::ConfigureWindowAux::new()
@@ -319,13 +365,16 @@ impl Tray {
                 .stack_mode(xproto::StackMode::ABOVE),
         );
         for (i, icon) in self.icons.iter().enumerate() {
+            let Some(at) = self.place_of(i) else {
+                return;
+            };
             let _ = self.conn.configure_window(
                 *icon,
                 &xproto::ConfigureWindowAux::new()
-                    .x(self.gap + i as i32 * (size + self.gap))
-                    .y((slot.h - size) / 2)
-                    .width(size as u32)
-                    .height(size as u32),
+                    .x(at.x)
+                    .y(at.y)
+                    .width(at.w as u32)
+                    .height(at.h as u32),
             );
         }
         if !self.mapped {
@@ -449,6 +498,47 @@ mod tests {
         let (left, right) = (app.place(first), app.place(second));
         assert_eq!(left.0 - strip.x, strip.right() - (right.0 + right.2));
         assert_eq!(right.0 - (left.0 + left.2), left.0 - strip.x);
+    }
+
+    /// An icon that sizes or moves itself once docked, as GTK's do, stays as
+    /// the strip has it and is told so; one that hides itself shows again when
+    /// it wants to.
+    #[test]
+    fn an_icon_keeps_the_place_it_has() {
+        let Some((_server, mut tray, app)) = stage() else {
+            return;
+        };
+        let icon = dock(&mut tray, &app);
+        place(&mut tray, Some(Rect::new(1000, 680, 32, 34)), 24, 1);
+        let before = app.place(icon);
+        app.conn
+            .change_window_attributes(
+                icon,
+                &xproto::ChangeWindowAttributesAux::new().event_mask(xproto::EventMask::STRUCTURE_NOTIFY),
+            )
+            .unwrap();
+        let large = xproto::ConfigureWindowAux::new().x(0).y(0).width(100).height(60);
+        app.conn.configure_window(icon, &large).unwrap();
+        app.sync();
+        let told = wait_for("answer to the icon", || {
+            tray.dispatch().unwrap();
+            match app.conn.poll_for_event().unwrap() {
+                Some(Event::ConfigureNotify(e)) => {
+                    Some((e.x.into(), e.y.into(), e.width.into(), e.height.into()))
+                }
+                _ => None,
+            }
+        });
+        assert_eq!(app.place(icon), before);
+        assert_eq!(told, before);
+
+        app.conn.unmap_window(icon).unwrap();
+        app.conn.map_window(icon).unwrap();
+        app.sync();
+        wait_for("icon on the screen", || {
+            tray.dispatch().unwrap();
+            app.shows(icon).then_some(())
+        });
     }
 
     /// An application that drops its icon and docks another before the tray
