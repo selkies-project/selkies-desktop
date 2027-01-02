@@ -65,16 +65,21 @@ jobs:
         with:
           components: clippy, llvm-tools
 
+      # The tray's tests and tests/session.rs run on a display of their own, and
+      # would be skipped where there is no Xvfb
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y xvfb
+
       - name: cargo build and test
+        env:
+          SELKIES_DESKTOP_X11_TESTS: required
         run: cargo build --locked && cargo test --locked
 
       - name: cargo clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: The binary starts and reports the display it lacks
-        # A runner has neither a layer-shell compositor nor an X server, so the
-        # one thing a headless check can hold the binary to is that it runs
-        # and says so rather than crashing
+        # No display runs here, which the binary says rather than crash
         run: |
           out="$(target/debug/selkies-desktop 2>&1 || true)"
           echo "${out}"

@@ -63,7 +63,10 @@ arithmetic, and any edit that is applied repeatedly, which must settle after one
 desktop does not rewrite files or signal the window manager on every config write.  Presets are
 tested as bundles: each must match a config built from its own changes and nothing else.  A test
 in `src/i18n.rs` scans the sources for every `tr` and `trf` key and fails until each has a line in
-every locale file, so new labels go into all of `locales/*.txt` in the same change.  What needs a
+every locale file, so new labels go into all of `locales/*.txt` in the same change.  The tray's
+tests in `src/tray.rs`, and `tests/session.rs`, which runs the whole program, each start an Xvfb of
+their own and dock icons as an application does; they are skipped without one, which fails under
+`SELKIES_DESKTOP_X11_TESTS=required`, as CI sets it.  What needs a
 compositor, a window manager or a screenshot is checked in a container as described below and
 is reported as such, not left untested in silence.  This repository builds and publishes the binary and holds no Docker build logic; the
 images that run it live in docker-baseimage-selkies.  Everything visible is tested in a container
