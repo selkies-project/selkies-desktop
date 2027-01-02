@@ -1412,8 +1412,11 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
                     offer.destroy();
                 }
                 if let Some(offer) = id {
-                    offer.accept(serial, Some(URI_LIST.to_string()));
-                    if offer.version() >= 3 {
+                    // Nobody here reads what another program drags: a drop taken as a move would
+                    // have that program delete its file, so it is refused.
+                    let own = state.drag.is_some();
+                    offer.accept(serial, own.then(|| URI_LIST.to_string()));
+                    if own && offer.version() >= 3 {
                         offer.set_actions(
                             wl_data_device_manager::DndAction::Move | wl_data_device_manager::DndAction::Copy,
                             wl_data_device_manager::DndAction::Move,
@@ -1455,9 +1458,9 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
                             y,
                             copy: copy || state.modifiers.ctrl,
                         });
-                    }
-                    if offer.version() >= 3 {
-                        offer.finish();
+                        if offer.version() >= 3 {
+                            offer.finish();
+                        }
                     }
                     offer.destroy();
                 }
